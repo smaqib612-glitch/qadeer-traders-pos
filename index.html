@@ -553,6 +553,7 @@
         <button class="nav-link hidden" data-page="quotations" data-admin-only><i class="fa-solid fa-file-circle-check"></i><span>Quotations Management</span></button>
         <button class="nav-link hidden" data-page="credit" data-admin-only><i class="fa-solid fa-hand-holding-dollar"></i><span>Credit / Payment Ledger</span></button>
         <button class="nav-link" data-page="financials"><i class="fa-solid fa-chart-line"></i><span>Admin / Profit Summary</span></button>
+        <button class="nav-link hidden" data-page="sales" data-admin-only><i class="fa-solid fa-chart-column"></i><span>Sales</span></button>
         <button id="adminLogoutBtn" class="nav-link hidden" type="button"><i class="fa-solid fa-lock"></i><span>Lock Admin</span></button>
       </nav>
       <div class="sidebar-footer mt-auto pt-8">
@@ -601,9 +602,8 @@
                 <label class="mb-2 inline-flex cursor-pointer items-center gap-2 text-[11px] font-semibold text-[#526158]" for="showDiscount"><input id="showDiscount" type="checkbox" checked class="h-4 w-4 accent-[#107c41]"><span>Show Discount</span></label>
                 <div id="billItems"></div>
                 <datalist id="productOptions"></datalist>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4 pt-4 border-t border-[#edf1ee]">
+                <div class="grid grid-cols-1 gap-3 mt-4 pt-4 border-t border-[#edf1ee]">
                   <div><label class="field-label" for="freightCharge">Freight charges (Rs.)</label><input class="field charge-input" type="number" id="freightCharge" min="0" step="0.01" value="0"></div>
-                  <div><label class="field-label" for="otherCharge">Other charges (Rs.)</label><input class="field charge-input" type="number" id="otherCharge" min="0" step="0.01" value="0"></div>
                 </div>
                 <div class="flex items-center justify-between mt-4 px-1"><span class="text-xs text-[#77857e]">Items subtotal</span><strong id="grossSubtotalText" class="text-sm text-[#26372f]">Rs. 0.00</strong></div>
                 <div id="totalDiscountRow" class="flex items-center justify-between mt-2 px-1"><span class="text-xs text-[#77857e]">Total Discount</span><strong id="totalDiscountText" class="text-sm text-[#26372f]">Rs. 0.00</strong></div>
@@ -729,6 +729,22 @@
             <div id="financialOrdersEmpty" class="empty-state hidden"><i class="fa-solid fa-chart-column text-xl mb-2"></i><div>Saved orders will appear here.</div></div>
           </section>
         </section>
+
+        <section id="page-sales" class="page">
+          <div class="mb-5"><h1 class="text-xl font-bold text-[#20342c]">Sales</h1><p class="text-xs text-[#77857e] mt-1">View saved sales by year, month, and date.</p></div>
+          <div id="salesBreadcrumb" class="flex flex-wrap items-center gap-2 mb-4" aria-label="Sales date navigation"></div>
+          <div id="salesPeriodSummary" class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5"></div>
+          <section class="panel p-4 sm:p-5">
+            <div class="flex items-center justify-between gap-3 mb-4"><div><div id="salesPeriodTitle" class="section-title">Sales by year</div><div class="section-caption">Select a period to see its sales.</div></div></div>
+            <div id="salesPeriods" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"></div>
+            <div id="salesPeriodEmpty" class="empty-state hidden"><i class="fa-solid fa-chart-column text-xl mb-2"></i><div id="salesPeriodEmptyText">No sales recorded for this period.</div></div>
+          </section>
+          <section id="salesDayOrdersPanel" class="panel overflow-hidden mt-5 hidden">
+            <div class="p-4 sm:px-5 border-b border-[#edf1ee]"><div class="section-title">Sales for this date</div><div class="section-caption">Saved invoices recorded on the selected date.</div></div>
+            <div class="table-wrap"><table><thead><tr><th>Invoice</th><th>Customer</th><th>Items</th><th>Sale amount</th></tr></thead><tbody id="salesDayOrdersBody"></tbody></table></div>
+            <div id="salesDayOrdersEmpty" class="empty-state hidden"><i class="fa-solid fa-file-invoice text-xl mb-2"></i><div>No saved invoices for this date.</div></div>
+          </section>
+        </section>
       </div>
     </main>
   </div>
@@ -749,7 +765,7 @@
       );
       const BUSINESS = { name: 'AL Qadeer Trader', address: 'Building No. 216, Askari Bank, 1st Floor, FF, Phase 4, DHA Lahore', phone: '03054003812' };
       const ADMIN_CREDENTIALS = { email: 'ahsannaqvi1122@gmail.com', password: '@hsan1214' };
-      const ADMIN_PAGES = new Set(['inventory', 'expenses', 'history', 'quotations', 'credit', 'financials']);
+      const ADMIN_PAGES = new Set(['inventory', 'expenses', 'history', 'quotations', 'credit', 'financials', 'sales']);
       let products = [];
       let bills = [];
       let quotations = [];
@@ -762,6 +778,7 @@
       let editingBillNumber = null;
       let editingQuotationId = null;
       let isAdminAuthenticated = false;
+      let salesSelection = { level: 'years', year: null, month: null, date: null };
       let toastTimer;
       const $ = (selector, root = document) => root.querySelector(selector);
       const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -976,7 +993,7 @@
         renderHistory();
         renderQuotations();
         renderExpenses();
-        addBillRow();
+        addEmptyBillRows();
         supabase.channel('qadeer-traders-pos')
           .on('postgres_changes', { event: '*', schema: 'public', table: 'bills' }, refreshRemoteData)
           .on('postgres_changes', { event: '*', schema: 'public', table: 'quotations' }, refreshRemoteData)
@@ -1004,6 +1021,10 @@
 
       function updateProductOptions() {
         $('#productOptions').innerHTML = products.map(product => `<option value="${escapeHtml(product.name)}">${product.stock} in stock</option>`).join('');
+      }
+
+      function addEmptyBillRows(count = 3) {
+        for (let index = 0; index < count; index += 1) addBillRow();
       }
 
       function addBillRow(item = {}) {
@@ -1081,7 +1102,12 @@
         const totalDiscount = roundMoney(items.reduce((sum, item) => sum + item.discount, 0));
         const profit = roundMoney(items.reduce((sum, item) => sum + item.profit, 0));
         const freight = Math.max(0, Number($('#freightCharge').value) || 0);
-        const other = Math.max(0, Number($('#otherCharge').value) || 0);
+        const previousOtherCharge = editingBillNumber
+          ? bills.find(bill => bill.number === editingBillNumber)?.other
+          : editingQuotationId
+            ? quotations.find(quotation => quotation.id === editingQuotationId)?.other
+            : 0;
+        const other = Math.max(0, Number(previousOtherCharge) || 0);
         const total = roundMoney(subtotal + freight + other);
         const amountPaid = Math.max(0, Number($('#amountPaid').value) || 0);
         const paymentDate = $('#paymentDate').value || localDateInputValue();
@@ -1123,11 +1149,10 @@
             <div class="receipt-total-row"><span>Subtotal</span><span class="receipt-total-value">${money(grossSubtotal)}</span></div>
             ${$('#showDiscount').checked ? `<div class="receipt-total-row"><span>Total Discount</span><span class="receipt-total-value">-${money(totalDiscount)}</span></div><div class="receipt-total-row"><span>Subtotal after discount</span><span class="receipt-total-value">${money(subtotalAfterDiscount)}</span></div>` : ''}
             <div class="receipt-total-row"><span>Freight</span><span class="receipt-total-value">${money(bill.freight)}</span></div>
-            <div class="receipt-total-row"><span>Other charges</span><span class="receipt-total-value">${money(bill.other)}</span></div>
             <div class="receipt-total-row receipt-grand-total"><span>Total Amount</span><span class="receipt-total-value">${money(bill.total)}</span></div>
             <div class="receipt-total-row"><span>Paid Amount</span><span class="receipt-total-value">${money(bill.amountPaid ?? 0)}</span></div>
             <div class="receipt-total-row receipt-balance-due"><span>Remaining Balance (Due)</span><span class="receipt-total-value">${money(bill.balanceDue ?? Math.max(0, Number(bill.total || 0) - Number(bill.amountPaid || 0)))}</span></div>
-            <div class="receipt-notes"><span class="receipt-label">Reason / Notes / Date</span><br>${escapeHtml(bill.paymentNotes || '-')}<br>${escapeHtml(formatDate(bill.paymentDate || bill.date))}</div>
+            <div class="receipt-notes"><span class="receipt-label">Payment Terms</span><br>70% advance payment, 20% after delivery, and the remaining 10% after completion of the work.</div>
           </section>
           <footer class="receipt-footer">
             <div>Thank you for choosing AL Qadeer Traders! We appreciate your trust.</div>
@@ -1222,6 +1247,7 @@
         $$('[data-delete-bill]').forEach(button => button.addEventListener('click', () => deleteBill(Number(button.dataset.deleteBill))));
         renderCreditLedger();
         renderFinancialSummary();
+        renderSalesHistory();
       }
 
       function renderQuotations() {
@@ -1259,6 +1285,103 @@
         $('#financialOrdersBody').innerHTML = orders.map(({ bill, cost, revenue, profit }) => `<tr><td class="font-bold text-[#315b49]">${escapeHtml(bill.number)}</td><td class="whitespace-nowrap">${escapeHtml(bill.date)}</td><td class="font-semibold">${escapeHtml(bill.customer?.name || 'Walk-in customer')}</td><td class="whitespace-nowrap">${money(cost)}</td><td class="font-bold whitespace-nowrap">${money(revenue)}</td><td class="font-bold whitespace-nowrap ${profit < 0 ? 'text-[#a4423b]' : 'text-[#176741]'}">${money(profit)}</td></tr>`).join('');
         labelResponsiveTables();
         $('#financialOrdersEmpty').classList.toggle('hidden', orders.length > 0);
+      }
+
+      function billDateKey(bill) {
+        for (const value of [bill.paymentDate, bill.date, bill.createdAt]) {
+          const text = String(value || '').trim();
+          const isoMatch = /^(\d{4})-(\d{2})-(\d{2})(?:$|T)/.exec(text);
+          if (isoMatch) {
+            const [, year, month, day] = isoMatch;
+            const parsed = new Date(Number(year), Number(month) - 1, Number(day));
+            if (parsed.getFullYear() === Number(year) && parsed.getMonth() === Number(month) - 1 && parsed.getDate() === Number(day)) return `${year}-${month}-${day}`;
+          }
+          const formattedMatch = /^(\d{1,2})\s+([a-z]+)\s+(\d{4})$/i.exec(text);
+          if (formattedMatch) {
+            const monthNumber = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 }[formattedMatch[2].slice(0, 3).toLowerCase()];
+            if (monthNumber) {
+              const year = Number(formattedMatch[3]);
+              const day = Number(formattedMatch[1]);
+              const parsed = new Date(year, monthNumber - 1, day);
+              if (parsed.getFullYear() === year && parsed.getMonth() === monthNumber - 1 && parsed.getDate() === day) return `${year}-${String(monthNumber).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+            }
+          }
+          const parsed = new Date(text);
+          if (!Number.isNaN(parsed.getTime())) {
+            const year = parsed.getFullYear();
+            const month = String(parsed.getMonth() + 1).padStart(2, '0');
+            const day = String(parsed.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+          }
+        }
+        return null;
+      }
+
+      function renderSalesHistory() {
+        const datedBills = bills.map(bill => ({ bill, date: billDateKey(bill) })).filter(entry => entry.date);
+        const billYears = datedBills.map(entry => Number(entry.date.slice(0, 4)));
+        const firstYear = billYears.reduce((earliest, year) => Math.min(earliest, year), 2026);
+        const lastYear = billYears.reduce((latest, year) => Math.max(latest, year), new Date().getFullYear());
+        const years = Array.from({ length: lastYear - firstYear + 1 }, (_, index) => firstYear + index);
+        const monthNames = Array.from({ length: 12 }, (_, index) => new Date(2026, index, 1).toLocaleDateString('en', { month: 'long' }));
+        const sumSales = entries => entries.reduce((sum, entry) => sum + Number(entry.bill.total || 0), 0);
+        const countLabel = count => `${count} ${count === 1 ? 'invoice' : 'invoices'}`;
+        const selection = salesSelection;
+        const yearBills = datedBills.filter(entry => Number(entry.date.slice(0, 4)) === selection.year);
+        const monthBills = yearBills.filter(entry => Number(entry.date.slice(5, 7)) === selection.month + 1);
+        const dayBills = monthBills.filter(entry => entry.date === selection.date);
+        const selectedBills = selection.level === 'day' ? dayBills : selection.level === 'month' ? monthBills : selection.level === 'year' ? yearBills : datedBills;
+        const selectedLabel = selection.level === 'day'
+          ? formatDate(selection.date)
+          : selection.level === 'month'
+            ? `${monthNames[selection.month]} ${selection.year}`
+            : selection.level === 'year'
+              ? String(selection.year)
+              : 'All years';
+        $('#salesBreadcrumb').innerHTML = [
+          `<button class="btn btn-outline !min-h-[32px]" type="button" data-sales-level="years">All years</button>`,
+          selection.year !== null ? `<span class="text-[#829088]" aria-hidden="true">/</span><button class="btn btn-outline !min-h-[32px]" type="button" data-sales-level="year">${selection.year}</button>` : '',
+          selection.month !== null ? `<span class="text-[#829088]" aria-hidden="true">/</span><button class="btn btn-outline !min-h-[32px]" type="button" data-sales-level="month">${monthNames[selection.month]}</button>` : '',
+          selection.date !== null ? `<span class="text-[#829088]" aria-hidden="true">/</span><span class="text-xs font-semibold text-[#526158]">${formatDate(selection.date)}</span>` : ''
+        ].join('');
+        $('#salesPeriodSummary').innerHTML = `<div class="stat-card"><div class="stat-label">Total sales · ${escapeHtml(selectedLabel)}</div><div class="stat-value">${money(sumSales(selectedBills))}</div></div><div class="stat-card"><div class="stat-label">Saved invoices</div><div class="stat-value">${countLabel(selectedBills.length)}</div></div>`;
+        $('#salesPeriodTitle').textContent = selection.level === 'years' ? 'Sales by year' : selection.level === 'year' ? `Sales by month · ${selection.year}` : selection.level === 'month' ? `Sales by date · ${monthNames[selection.month]} ${selection.year}` : `Invoices · ${formatDate(selection.date)}`;
+        $('#salesDayOrdersPanel').classList.toggle('hidden', selection.level !== 'day');
+
+        let periods = [];
+        if (selection.level === 'years') {
+          periods = years.map(year => {
+            const entries = datedBills.filter(entry => Number(entry.date.slice(0, 4)) === year);
+            return { level: 'year', value: year, label: String(year), entries };
+          });
+        } else if (selection.level === 'year') {
+          periods = monthNames.map((label, month) => ({
+            level: 'month',
+            value: month,
+            label,
+            entries: yearBills.filter(entry => Number(entry.date.slice(5, 7)) === month + 1)
+          }));
+        } else if (selection.level === 'month') {
+          const days = [...new Set(monthBills.map(entry => entry.date))].sort((a, b) => b.localeCompare(a));
+          periods = days.map(date => ({
+            level: 'date',
+            value: date,
+            label: formatDate(date),
+            entries: monthBills.filter(entry => entry.date === date)
+          }));
+        }
+        $('#salesPeriods').innerHTML = periods.map(period => `<button class="stat-card text-left transition hover:border-[#9bb8a8] hover:shadow-sm" type="button" data-sales-${period.level}="${escapeHtml(String(period.value))}"><div class="flex items-start justify-between gap-3"><span class="stat-label">${escapeHtml(period.label)}</span><i class="fa-solid fa-chevron-right text-xs text-[#829088]" aria-hidden="true"></i></div><div class="stat-value">${money(sumSales(period.entries))}</div><div class="text-[11px] text-[#718078] mt-1">${countLabel(period.entries.length)}</div></button>`).join('');
+        const hasPeriods = periods.length > 0;
+        $('#salesPeriodEmpty').classList.toggle('hidden', hasPeriods || selection.level === 'day');
+        $('#salesPeriodEmptyText').textContent = selection.level === 'month' ? 'No sales recorded in this month yet.' : selection.level === 'year' ? 'No sales recorded in this year yet.' : 'No sales recorded yet.';
+
+        const salesDayOrders = selection.level === 'day' ? dayBills : [];
+        $('#salesDayOrdersBody').innerHTML = salesDayOrders.map(({ bill }) => {
+          const items = (bill.items || []).map(item => `${item.quantity} × ${item.name}`).join(', ') || '-';
+          return `<tr><td class="font-bold text-[#315b49]">${escapeHtml(bill.number || '-')}</td><td class="font-semibold">${escapeHtml(bill.customer?.name || 'Walk-in customer')}</td><td>${escapeHtml(items)}</td><td class="font-bold whitespace-nowrap">${money(bill.total)}</td></tr>`;
+        }).join('');
+        $('#salesDayOrdersEmpty').classList.toggle('hidden', salesDayOrders.length > 0);
+        if (selection.level === 'day') labelResponsiveTables();
       }
 
       function billBalanceDue(bill) {
@@ -1330,7 +1453,8 @@
         }
         $$('.page').forEach(page => page.classList.toggle('active', page.id === `page-${name}`));
         $$('.nav-link').forEach(link => link.classList.toggle('active', link.dataset.page === name));
-        const copy = { billing: ['Create a bill', 'Prepare a customer invoice'], inventory: ['Stock & purchases', 'Manage products and incoming stock'], expenses: ['Expenses & investments', 'Track business outflows by category'], history: ['Bill history', 'Review saved invoices'], quotations: ['Quotations Management', 'Review and approve customer estimates'], credit: ['Credit / Payment Ledger', 'Track outstanding customer balances'], financials: ['Admin / Profit Summary', 'Review revenue, cost, and order profit'] }[name];
+        const copy = { billing: ['Create a bill', 'Prepare a customer invoice'], inventory: ['Stock & purchases', 'Manage products and incoming stock'], expenses: ['Expenses & investments', 'Track business outflows by category'], history: ['Bill history', 'Review saved invoices'], quotations: ['Quotations Management', 'Review and approve customer estimates'], credit: ['Credit / Payment Ledger', 'Track outstanding customer balances'], financials: ['Admin / Profit Summary', 'Review revenue, cost, and order profit'], sales: ['Sales', 'Review sales by year, month, and date'] }[name];
+        if (name === 'sales') renderSalesHistory();
         $('#topTitle').textContent = copy[0]; $('#topSubtitle').textContent = copy[1];
         const showBillingActions = name === 'billing';
         $('#topPrintBtn').classList.toggle('hidden', !showBillingActions);
@@ -1476,7 +1600,6 @@
         $('#customerPhone').value = quotation.customer?.phone || '';
         $('#customerAddress').value = quotation.customer?.address || '';
         $('#freightCharge').value = Number(quotation.freight || 0);
-        $('#otherCharge').value = Number(quotation.other || 0);
         $('#amountPaid').value = '0';
         $('#paymentDate').value = localDateInputValue();
         $('#paymentNotes').value = quotation.paymentNotes || '';
@@ -1640,10 +1763,10 @@
         setQuotationEditMode(false);
         $('#customerName').value = ''; $('#customerPhone').value = ''; $('#customerAddress').value = '';
         $('#amountPaid').value = '0'; $('#paymentNotes').value = ''; $('#paymentDate').value = localDateInputValue();
-        $('#freightCharge').value = '0'; $('#otherCharge').value = '0'; $('#billItems').innerHTML = '';
+        $('#freightCharge').value = '0'; $('#billItems').innerHTML = '';
         $('#billingDocumentLabel').textContent = 'Invoice';
         $('#billingDocumentBadge').textContent = 'NEW SALE';
-        $('#billNumberLabel').textContent = billNo(); addBillRow(); recalculate();
+        $('#billNumberLabel').textContent = billNo(); addEmptyBillRows(); recalculate();
       }
 
       function setBillEditMode(enabled) {
@@ -1681,7 +1804,6 @@
         $('#customerPhone').value = bill.customer?.phone || '';
         $('#customerAddress').value = bill.customer?.address || '';
         $('#freightCharge').value = Number(bill.freight || 0);
-        $('#otherCharge').value = Number(bill.other || 0);
         $('#amountPaid').value = Number(bill.amountPaid || 0);
         $('#paymentDate').value = bill.paymentDate || localDateInputValue();
         $('#paymentNotes').value = bill.paymentNotes || '';
@@ -1828,6 +1950,24 @@
       $('#paymentDate').value = localDateInputValue();
       $('#billNumberLabel').textContent = billNo();
       $$('.nav-link').forEach(button => button.addEventListener('click', () => switchPage(button.dataset.page)));
+      $('#page-sales').addEventListener('click', event => {
+        const button = event.target.closest('button[data-sales-level], button[data-sales-year], button[data-sales-month], button[data-sales-date]');
+        if (!button) return;
+        if (button.dataset.salesLevel === 'years') {
+          salesSelection = { level: 'years', year: null, month: null, date: null };
+        } else if (button.dataset.salesLevel === 'year') {
+          salesSelection = { level: 'year', year: salesSelection.year, month: null, date: null };
+        } else if (button.dataset.salesLevel === 'month') {
+          salesSelection = { ...salesSelection, level: 'month', date: null };
+        } else if (button.dataset.salesYear !== undefined) {
+          salesSelection = { level: 'year', year: Number(button.dataset.salesYear), month: null, date: null };
+        } else if (button.dataset.salesMonth !== undefined) {
+          salesSelection = { ...salesSelection, level: 'month', month: Number(button.dataset.salesMonth), date: null };
+        } else if (button.dataset.salesDate) {
+          salesSelection = { ...salesSelection, level: 'day', date: button.dataset.salesDate };
+        }
+        renderSalesHistory();
+      });
       $('#mobileMenuToggle').addEventListener('click', () => setMobileMenuOpen(!$('.sidebar').classList.contains('sidebar-open')));
       $('#sidebarBackdrop').addEventListener('click', () => setMobileMenuOpen(false));
       $$('.nav-link').forEach(button => button.addEventListener('click', () => setMobileMenuOpen(false)));
